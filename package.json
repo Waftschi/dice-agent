@@ -1,0 +1,27 @@
+{
+  "name": "dice-learning-agent",
+  "version": "1.0.0",
+  "description": "Dynamic learning agent for dice image recognition using Claude Vision",
+  "type": "module",
+  "main": "src/cli.js",
+  "scripts": {
+    "setup": "node setup.js",
+    "start": "node src/cli.js",
+    "dev": "node --watch src/cli.js",
+    "server": "node server.js",
+    "server:dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.33.4",
+    "fs-extra": "^11.2.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": ["dice", "claude", "vision", "ai", "learning-agent"],
+  "license": "MIT"
+}

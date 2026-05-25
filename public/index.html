@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dice Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>🎲 Dice Agent</h1>
+    <span id="stats-badge" class="stats-badge" title="click for details">loading stats…</span>
+  </header>
+
+  <main>
+    <!-- LEFT: image -->
+    <section class="panel image-panel">
+      <div class="image-selector">
+        <label>Test image</label>
+        <select id="image-select"><option value="">— choose —</option></select>
+      </div>
+      <div class="image-frame">
+        <img id="preview" src="" alt="dice image" />
+        <div id="img-placeholder" class="placeholder">No image selected</div>
+      </div>
+      <button id="analyze-btn" class="btn primary" disabled>Analyze ▶</button>
+    </section>
+
+    <!-- RIGHT: result + feedback -->
+    <section class="panel result-panel">
+
+      <div id="spinner" class="spinner hidden">Analyzing…</div>
+
+      <div id="result-block" class="hidden">
+        <div class="sum-display">
+          <span class="sum-label">Sum</span>
+          <span id="sum-value" class="sum-value">—</span>
+        </div>
+
+        <table id="dice-table" class="dice-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Grid</th><th>Type</th><th>Top face</th><th>Confidence</th><th>Description</th><th title="Mark as not existing">✗</th>
+            </tr>
+          </thead>
+          <tbody id="dice-rows"></tbody>
+        </table>
+
+        <div id="warnings-block" class="warnings hidden"></div>
+
+        <div class="inline-correction">
+          <label class="angle-label">
+            Angle / reason note <small>(optional)</small>
+            <input type="text" id="fix-note" placeholder="die tilted 45°, side face visible…" />
+          </label>
+          <div class="fb-row">
+            <button id="btn-confirm" class="btn success">✓ Correct</button>
+            <button id="btn-correct" class="btn warning">Submit corrections</button>
+            <button id="btn-save-example" class="btn secondary">★ Save as example</button>
+          </div>
+
+          <div class="override-row">
+            <span class="override-label">Completely wrong —</span>
+            <input type="number" id="override-sum" min="0" max="999" placeholder="real sum" />
+            <button id="btn-override" class="btn danger">Override</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feedback form -->
+      <div id="feedback" class="feedback hidden">
+        <details class="correction-details">
+          <summary>Mark false positive</summary>
+          <div class="correction-form">
+            <label>
+              Die # that was wrong
+              <input type="number" id="fp-die" min="1" />
+            </label>
+            <label>
+              Face value wrongly counted as top
+              <input type="number" id="fp-face" min="1" max="6" />
+            </label>
+            <label>
+              Reason
+              <input type="text" id="fp-reason" placeholder="side face mistaken for top…" />
+            </label>
+            <button id="btn-fp" class="btn danger">Log false positive</button>
+          </div>
+        </details>
+      </div>
+
+      <div id="toast" class="toast hidden"></div>
+    </section>
+  </main>
+
+  <!-- Stats modal -->
+  <div id="stats-modal" class="modal hidden">
+    <div class="modal-box">
+      <h2>Knowledge Base Stats</h2>
+      <table id="stats-table" class="stats-table"></table>
+      <button id="close-stats" class="btn secondary">Close</button>
+    </div>
+  </div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
