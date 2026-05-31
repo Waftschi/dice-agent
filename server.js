@@ -6,26 +6,39 @@ import { fileURLToPath } from "url";
 import fs from "fs-extra";
 import sharp from "sharp";
 import { DiceAgent } from "./src/agent.js";
+import { detectDice } from "./src/detector.js";
+import { GRID_COLS, GRID_ROWS, COL_LABELS } from "./src/grid.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const app  = express();
+const app    = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const agent  = new DiceAgent();
 
-app.use(express.json());
+app.use(express.json({ limit: "50mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 // ── Grid overlay ───────────────────────────────────────────────────────────
-const GRID_COLS = 8;
-const GRID_ROWS = 6;
-const COL_LABELS = "ABCDEFGH";
-
-function buildGridSvg(w, h) {
+function buildGridSvg(w, h, highlights = []) {
   const cw = w / GRID_COLS;
   const ch = h / GRID_ROWS;
   const fs = Math.round(Math.min(cw, ch) * 0.22);
   const sw = Math.max(2, Math.round(fs * 0.18));
   const parts = [];
+
+  // Highlight boxes for detected dice
+  const COLORS = ["#f97316","#22c55e","#3b82f6","#a855f7","#ec4899","#14b8a6","#eab308","#ef4444"];
+  highlights.forEach(({ bbox, id }, i) => {
+    const color = COLORS[i % COLORS.length];
+    parts.push(
+      `<rect x="${bbox.x}" y="${bbox.y}" width="${bbox.w}" height="${bbox.h}" ` +
+      `fill="none" stroke="${color}" stroke-width="3" rx="4"/>`,
+      `<rect x="${bbox.x + 2}" y="${bbox.y + 2}" width="${Math.min(fs * 1.4, 28)}" height="${Math.min(fs * 1.4, 28)}" ` +
+      `fill="${color}" rx="3"/>`,
+      `<text x="${bbox.x + Math.min(fs * 0.7, 14)}" y="${bbox.y + Math.min(fs * 1.1, 20)}" ` +
+      `text-anchor="middle" font-family="sans-serif" font-size="${Math.min(fs, 14)}" ` +
+      `font-weight="bold" fill="white">${id}</text>`,
+    );
+  });
 
   for (let c = 1; c < GRID_COLS; c++) {
     const x = Math.round(c * cw);
@@ -48,13 +61,28 @@ function buildGridSvg(w, h) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${parts.join("")}</svg>`;
 }
 
-async function buildGridImage(rawBuffer) {
+async function buildGridImage(rawBuffer, highlights = []) {
   const base = await sharp(rawBuffer)
     .resize(1024, 1024, { fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: 90 })
     .toBuffer();
   const meta = await sharp(base).metadata();
-  const svg  = buildGridSvg(meta.width, meta.height);
+
+  // Scale highlights from original to 1024px space
+  const origMeta = await sharp(rawBuffer).metadata();
+  const sx = meta.width  / origMeta.width;
+  const sy = meta.height / origMeta.height;
+  const scaledHighlights = highlights.map((h) => ({
+    ...h,
+    bbox: {
+      x: Math.round(h.bbox.x * sx),
+      y: Math.round(h.bbox.y * sy),
+      w: Math.round(h.bbox.w * sx),
+      h: Math.round(h.bbox.h * sy),
+    },
+  }));
+
+  const svg = buildGridSvg(meta.width, meta.height, scaledHighlights);
   return sharp(base)
     .composite([{ input: Buffer.from(svg), blend: "over" }])
     .jpeg({ quality: 88 })
@@ -86,17 +114,53 @@ app.get("/api/images", (_req, res) => {
   res.json(files.map((f) => ({ name: f, url: `/test-images/${f}` })));
 });
 
-// Analyze — accepts either a multipart file upload or a JSON { url } body
+// ── Detect — stage 1, no Claude ───────────────────────────────────────────
+app.post("/api/detect", upload.single("image"), async (req, res) => {
+  try {
+    const rawBuffer = await loadRawBuffer(req);
+    if (!rawBuffer) return res.status(400).json({ error: "Provide an image file or url" });
+
+    const dice      = await detectDice(rawBuffer);
+    const gridBuf   = await buildGridImage(rawBuffer, dice);
+    const gridImage = "data:image/jpeg;base64," + gridBuf.toString("base64");
+
+    res.json({
+      gridImage,
+      dice: dice.map(({ id, gridPos, bbox, cropB64 }) => ({ id, gridPos, bbox, cropB64 })),
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Analyze — stage 2, one Claude call per crop ────────────────────────────
 app.post("/api/analyze", upload.single("image"), async (req, res) => {
   try {
     const debug = req.query.debug === "1";
+
+    // New path: array of pre-cropped dice
+    if (Array.isArray(req.body?.crops) && req.body.crops.length > 0) {
+      const crops   = req.body.crops;
+      const results = [];
+      let   totalSum = 0;
+
+      for (const crop of crops) {
+        const result = await agent.analyzeRawB64(crop.cropB64, { debug });
+        results.push({ ...result, id: crop.id, gridPos: crop.gridPos });
+        if (!result.parseError) totalSum += result.sum ?? 0;
+      }
+
+      return res.json({ dice: results, sum: totalSum });
+    }
+
+    // Legacy path: full image
     const rawBuffer = await loadRawBuffer(req);
     if (!rawBuffer) return res.status(400).json({ error: "Provide an image file or url" });
 
     const gridBuffer = await buildGridImage(rawBuffer);
     const gridImage  = "data:image/jpeg;base64," + gridBuffer.toString("base64");
-
-    const result = await agent.analyzeRawB64(gridBuffer.toString("base64"), { debug });
+    const result     = await agent.analyzeRawB64(gridBuffer.toString("base64"), { debug });
     res.json({ ...result, gridImage });
   } catch (e) {
     console.error(e);
@@ -117,6 +181,13 @@ app.post("/api/reset", (_req, res) => {
 app.post("/api/save-example", (_req, res) => {
   const saved = agent.saveExample();
   res.json({ ok: saved });
+});
+
+app.post("/api/save-crop-example", (req, res) => {
+  const { cropB64, analysis } = req.body;
+  if (!cropB64 || !analysis) return res.status(400).json({ error: "Provide cropB64 and analysis" });
+  agent.kb.addExample(cropB64, analysis);
+  res.json({ ok: true });
 });
 
 app.post("/api/correct", (req, res) => {

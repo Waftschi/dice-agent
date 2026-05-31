@@ -59,6 +59,7 @@ export class DiceAgent {
     const response = await this.client.messages.create({
       model:      this.model,
       max_tokens: 8192,
+      temperature: 0,
       system:     systemBlocks,
       messages: [
         ...fewShot,
@@ -71,7 +72,7 @@ export class DiceAgent {
             },
             {
               type: "text",
-              text: "Analyze this dice image. For each die, identify the face pointing toward the ceiling (parallel to the table) — that is the top face. List all other visible faces as side faces. Return raw JSON only — no markdown, no code fences, no explanation.",
+              text: "This crop is centered on a single die. There may be partial views of neighboring dice at the edges — ignore those completely. Identify only the central die's top face: the face pointing straight up toward the ceiling, parallel to the table surface. Side faces visible at the die's edges are NOT the top face. Return raw JSON only — no markdown, no code fences, no explanation.",
             },
           ],
         },

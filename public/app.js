@@ -1,27 +1,30 @@
 // ── DOM refs ───────────────────────────────────────────────────────────────
-const imageSelect   = document.getElementById("image-select");
-const preview       = document.getElementById("preview");
+const imageSelect    = document.getElementById("image-select");
+const preview        = document.getElementById("preview");
 const imgPlaceholder = document.getElementById("img-placeholder");
-const analyzeBtn    = document.getElementById("analyze-btn");
-const spinner       = document.getElementById("spinner");
-const resultBlock   = document.getElementById("result-block");
-const sumValue      = document.getElementById("sum-value");
-const diceRows      = document.getElementById("dice-rows");
-const warningsBlock = document.getElementById("warnings-block");
-const feedback      = document.getElementById("feedback");
-const statsBadge    = document.getElementById("stats-badge");
-const statsModal    = document.getElementById("stats-modal");
-const statsTable    = document.getElementById("stats-table");
-const toast         = document.getElementById("toast");
+const detectBtn      = document.getElementById("detect-btn");
+const analyzeBtn     = document.getElementById("analyze-btn");
+const spinner        = document.getElementById("spinner");
+const detectionBlock = document.getElementById("detection-block");
+const detectionRows  = document.getElementById("detection-rows");
+const detectCount    = document.getElementById("detect-count");
+const resultBlock    = document.getElementById("result-block");
+const sumValue       = document.getElementById("sum-value");
+const diceRows       = document.getElementById("dice-rows");
+const warningsBlock  = document.getElementById("warnings-block");
+const feedback       = document.getElementById("feedback");
+const statsBadge     = document.getElementById("stats-badge");
+const statsModal     = document.getElementById("stats-modal");
+const statsTable     = document.getElementById("stats-table");
+const toast          = document.getElementById("toast");
 
-// Feedback buttons
-const btnConfirm      = document.getElementById("btn-confirm");
-const btnSaveExample  = document.getElementById("btn-save-example");
-const btnCorrect      = document.getElementById("btn-correct");
-const btnOverride     = document.getElementById("btn-override");
-const btnFp           = document.getElementById("btn-fp");
-const fixNote         = document.getElementById("fix-note");
-const overrideSum     = document.getElementById("override-sum");
+const btnConfirm     = document.getElementById("btn-confirm");
+const btnSaveExample = document.getElementById("btn-save-example");
+const btnCorrect     = document.getElementById("btn-correct");
+const btnOverride    = document.getElementById("btn-override");
+const btnFp          = document.getElementById("btn-fp");
+const fixNote        = document.getElementById("fix-note");
+const overrideSum    = document.getElementById("override-sum");
 
 // ── Init ───────────────────────────────────────────────────────────────────
 loadImageList();
@@ -44,37 +47,117 @@ imageSelect.addEventListener("change", () => {
   if (!url) {
     preview.classList.remove("visible");
     imgPlaceholder.style.display = "";
-    analyzeBtn.disabled = true;
+    detectBtn.disabled = true;
     return;
   }
   preview.src = url;
   preview.classList.add("visible");
   imgPlaceholder.style.display = "none";
-  analyzeBtn.disabled = false;
-  // reset result
+  detectBtn.disabled = false;
+  // reset everything downstream
+  detectionBlock.classList.add("hidden");
   resultBlock.classList.add("hidden");
   feedback.classList.add("hidden");
 });
 
-// ── Analyze ────────────────────────────────────────────────────────────────
-analyzeBtn.addEventListener("click", async () => {
+// ── Stage 1: Detect ────────────────────────────────────────────────────────
+detectBtn.addEventListener("click", async () => {
   const url = imageSelect.value;
   if (!url) return;
 
-  analyzeBtn.disabled = true;
+  detectBtn.disabled = true;
   spinner.classList.remove("hidden");
+  detectionBlock.classList.add("hidden");
   resultBlock.classList.add("hidden");
   feedback.classList.add("hidden");
 
   try {
-    const res    = await fetch("/api/analyze", {
+    const res  = await fetch("/api/detect", {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ url }),
     });
     const data = await res.json();
-
     if (data.error) throw new Error(data.error);
+
+    // Swap preview to grid-annotated image with bounding boxes
+    preview.src = data.gridImage;
+    preview.classList.add("visible");
+    imgPlaceholder.style.display = "none";
+
+    renderDetection(data.dice);
+  } catch (e) {
+    showToast(e.message, true);
+  } finally {
+    spinner.classList.remove("hidden");
+    spinner.classList.add("hidden");
+    detectBtn.disabled = false;
+  }
+});
+
+function renderDetection(dice) {
+  detectionRows.innerHTML = "";
+  detectCount.textContent = dice.length;
+
+  const COLORS = ["#f97316","#22c55e","#3b82f6","#a855f7","#ec4899","#14b8a6","#eab308","#ef4444"];
+
+  dice.forEach((d, i) => {
+    const color = COLORS[i % COLORS.length];
+    const tr = document.createElement("tr");
+    tr.dataset.id      = d.id;
+    tr.dataset.gridPos = d.gridPos;
+    tr.dataset.cropB64 = d.cropB64;
+
+    tr.innerHTML = `
+      <td><span class="die-num" style="background:${color}">${d.id}</span></td>
+      <td><span class="grid-pos">${escAttr(d.gridPos)}</span></td>
+      <td><img class="crop-thumb" src="data:image/jpeg;base64,${d.cropB64}" alt="die ${d.id}" /></td>
+      <td><button class="btn-exclude" title="Exclude from analysis">✗</button></td>
+    `;
+
+    tr.querySelector(".btn-exclude").addEventListener("click", () => {
+      tr.classList.toggle("excluded");
+    });
+
+    detectionRows.appendChild(tr);
+  });
+
+  detectionBlock.classList.remove("hidden");
+
+  if (dice.length === 0) {
+    showToast("No dice detected — try a higher-contrast image", true);
+  }
+}
+
+// ── Stage 2: Analyze per crop ──────────────────────────────────────────────
+analyzeBtn.addEventListener("click", async () => {
+  const rows = Array.from(detectionRows.querySelectorAll("tr:not(.excluded)"));
+  const crops = rows.map((tr) => ({
+    id:      Number(tr.dataset.id),
+    gridPos: tr.dataset.gridPos,
+    cropB64: tr.dataset.cropB64,
+  }));
+
+  if (crops.length === 0) {
+    showToast("All dice excluded — nothing to analyze", true);
+    return;
+  }
+
+  analyzeBtn.disabled = true;
+  spinner.classList.remove("hidden");
+  resultBlock.classList.add("hidden");
+  feedback.classList.add("hidden");
+  spinner.textContent = `Analyzing ${crops.length} die${crops.length > 1 ? "s" : ""}…`;
+
+  try {
+    const res  = await fetch("/api/analyze", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ crops }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
     renderResult(data);
     feedback.classList.remove("hidden");
     loadStats();
@@ -82,41 +165,36 @@ analyzeBtn.addEventListener("click", async () => {
     showToast(e.message, true);
   } finally {
     spinner.classList.add("hidden");
+    spinner.textContent = "Analyzing…";
     analyzeBtn.disabled = false;
   }
 });
 
-// ── Render result ──────────────────────────────────────────────────────────
+// ── Render analysis result ─────────────────────────────────────────────────
 function renderResult(data) {
-  // Swap preview to grid-annotated image if available
-  if (data.gridImage) {
-    preview.src = data.gridImage;
-    preview.classList.add("visible");
-    imgPlaceholder.style.display = "none";
-  }
-
-  if (data.parseError) {
-    sumValue.textContent = "?";
-    diceRows.innerHTML = `<tr><td colspan="7" style="color:var(--danger)">Parse error: ${data.reason ?? ""}<br><small>${data.raw ?? ""}</small></td></tr>`;
-    resultBlock.classList.remove("hidden");
-    return;
-  }
-
   sumValue.textContent = data.sum ?? "—";
-  diceRows.innerHTML = "";
+  diceRows.innerHTML   = "";
 
-  (data.dice || []).forEach((d) => {
-    const isSymbol = d.diceType === "symbol";
-    const face     = isSymbol ? (d.topFaceSymbol ?? "") : (d.topFace ?? "");
-    const conf     = d.confidence || "low";
-    const sides    = d.visibleSideFaces?.length
-      ? `sides: ${d.visibleSideFaces.join(", ")}`
+  const allDice = Array.isArray(data.dice) ? data.dice : [];
+
+  allDice.forEach((d) => {
+    // Per-crop response: each entry may itself have a dice array (one die)
+    const die = d.dice?.[0] ?? d;
+    const gridPos  = d.gridPos ?? die.gridPos ?? "";
+    const isSymbol = die.diceType === "symbol";
+    const face     = isSymbol ? (die.topFaceSymbol ?? "") : (die.topFace ?? "");
+    const conf     = die.confidence || "low";
+    const sides    = die.visibleSideFaces?.length
+      ? `sides: ${die.visibleSideFaces.join(", ")}`
       : "";
-    const gridPos  = d.gridPos ?? "";
 
     const tr = document.createElement("tr");
-    tr.dataset.id = d.id;
-    tr.dataset.type = d.diceType ?? "pip";
+    tr.dataset.id      = d.id ?? die.id;
+    tr.dataset.type    = die.diceType ?? "pip";
+    tr.dataset.gridPos = gridPos;
+    // look up the crop from the detection table row
+    const detRow = detectionRows.querySelector(`tr[data-id="${d.id ?? die.id}"]`);
+    tr.dataset.cropB64 = detRow?.dataset.cropB64 ?? "";
 
     const SYMBOLS = ["hit", "crit", "miss", "shield", "skull", "blank"];
 
@@ -132,15 +210,16 @@ function renderResult(data) {
     }
 
     tr.innerHTML = `
-      <td>${d.id}</td>
+      <td>${d.id ?? die.id}</td>
       <td><span class="grid-pos">${escAttr(gridPos)}</span></td>
       <td><select class="type-select">
         <option value="pip"${!isSymbol ? " selected" : ""}>pip</option>
         <option value="symbol"${isSymbol ? " selected" : ""}>symbol</option>
       </select></td>
-      ${makeFaceCell(d.diceType ?? "pip", face)}
+      ${makeFaceCell(die.diceType ?? "pip", face)}
       <td><span class="badge ${conf}">${conf}</span></td>
-      <td><input class="desc-input" type="text" value="${escAttr(d.note ?? sides)}" placeholder="description…" /></td>
+      <td><input class="desc-input" type="text" value="${escAttr(die.note ?? sides)}" placeholder="description…" /></td>
+      <td><button class="btn-save-crop" title="Save this crop as example">★</button></td>
       <td><button class="btn-exclude" title="Mark as not existing">✗</button></td>
     `;
 
@@ -160,14 +239,46 @@ function renderResult(data) {
       recalcSum();
     });
 
+    tr.querySelector(".btn-save-crop").addEventListener("click", async () => {
+      const type    = tr.dataset.type;
+      const gp      = tr.dataset.gridPos;
+      const cropB64 = tr.dataset.cropB64;
+      if (!cropB64) { showToast("No crop available", true); return; }
+
+      const faceEl   = tr.querySelector(".face-input");
+      const symbolEl = tr.querySelector(".symbol-input");
+      const topFace       = type !== "symbol" ? (parseInt(faceEl?.value) || null) : null;
+      const topFaceSymbol = type === "symbol"  ? (symbolEl?.value || null) : null;
+
+      const analysis = {
+        dice: [{
+          id: 1, gridPos: gp, diceType: type,
+          topFace, topFaceSymbol,
+          confidence: "high",
+          visibleSideFaces: [],
+          note: tr.querySelector(".desc-input")?.value || "",
+        }],
+        sum: topFace ?? 0,
+        warnings: [],
+      };
+
+      await fetch("/api/save-crop-example", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cropB64, analysis }),
+      });
+      showToast(`Die ${tr.dataset.id} saved as example ★`);
+      loadStats();
+    });
+
     diceRows.appendChild(tr);
   });
 
-  // Recalculate sum live as user edits face values
   diceRows.addEventListener("input", recalcSum);
 
-  if (data.warnings?.length) {
-    warningsBlock.textContent = data.warnings.join(" · ");
+  const warnings = allDice.flatMap((d) => d.warnings ?? []);
+  if (warnings.length) {
+    warningsBlock.textContent = warnings.join(" · ");
     warningsBlock.classList.remove("hidden");
   } else {
     warningsBlock.classList.add("hidden");
@@ -286,7 +397,6 @@ function showToast(msg, isError = false) {
   toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────
 function camelToLabel(str) {
   return str.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
 }

@@ -13,7 +13,7 @@
   </header>
 
   <main>
-    <!-- LEFT: image -->
+    <!-- LEFT: image + detect -->
     <section class="panel image-panel">
       <div class="image-selector">
         <label>Test image</label>
@@ -23,14 +23,30 @@
         <img id="preview" src="" alt="dice image" />
         <div id="img-placeholder" class="placeholder">No image selected</div>
       </div>
-      <button id="analyze-btn" class="btn primary" disabled>Analyze ▶</button>
+      <button id="detect-btn" class="btn primary" disabled>Detect Dice ▶</button>
     </section>
 
-    <!-- RIGHT: result + feedback -->
+    <!-- RIGHT: detection + result + feedback -->
     <section class="panel result-panel">
 
       <div id="spinner" class="spinner hidden">Analyzing…</div>
 
+      <!-- Stage 1: detection table -->
+      <div id="detection-block" class="hidden">
+        <h3 class="stage-title">Detected Dice <span id="detect-count" class="count-badge"></span></h3>
+        <table class="detection-table">
+          <thead>
+            <tr><th>#</th><th>Grid</th><th>Preview</th><th title="Exclude from analysis">✗</th></tr>
+          </thead>
+          <tbody id="detection-rows"></tbody>
+        </table>
+        <div class="analyze-row">
+          <button id="analyze-btn" class="btn primary">Analyze ▶</button>
+          <span class="analyze-hint">Claude reads each die individually</span>
+        </div>
+      </div>
+
+      <!-- Stage 2: analysis result -->
       <div id="result-block" class="hidden">
         <div class="sum-display">
           <span class="sum-label">Sum</span>
@@ -40,7 +56,7 @@
         <table id="dice-table" class="dice-table">
           <thead>
             <tr>
-              <th>#</th><th>Grid</th><th>Type</th><th>Top face</th><th>Confidence</th><th>Description</th><th title="Mark as not existing">✗</th>
+              <th>#</th><th>Grid</th><th>Type</th><th>Top face</th><th>Confidence</th><th>Description</th><th title="Save as example">★</th><th title="Mark as not existing">✗</th>
             </tr>
           </thead>
           <tbody id="dice-rows"></tbody>

@@ -263,7 +263,7 @@ main {
 }
 .angle-label input:focus { outline: none; border-color: var(--accent); }
 
-.btn-exclude {
+.btn-exclude, .btn-save-crop {
   background: transparent;
   border: 1px solid var(--secondary);
   color: var(--muted);
@@ -273,7 +273,9 @@ main {
   cursor: pointer;
   line-height: 1;
 }
-.btn-exclude:hover { border-color: var(--danger); color: var(--danger); }
+.btn-exclude:hover  { border-color: var(--danger);  color: var(--danger);  }
+.btn-save-crop:hover { border-color: var(--success); color: var(--success); }
+.btn-save-crop.saved { background: var(--success); border-color: var(--success); color: #000; }
 
 tr.not-existing .btn-exclude { background: var(--danger); border-color: var(--danger); color: #fff; }
 tr.not-existing td { opacity: 0.35; text-decoration: line-through; }
@@ -385,6 +387,86 @@ tr.not-existing .btn-exclude { opacity: 1; text-decoration: none; }
 .stats-table td { padding: 6px 10px; border-bottom: 1px solid var(--card); }
 .stats-table td:first-child { color: var(--muted); }
 .stats-table tr:last-child td { border-bottom: none; }
+
+/* ── Detection table ───────────────────────────────────────────────────── */
+.stage-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.count-badge {
+  display: inline-block;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.detection-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.detection-table th {
+  text-align: left;
+  padding: 6px 10px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--card);
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.detection-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--card);
+  vertical-align: middle;
+}
+.detection-table tr:last-child td { border-bottom: none; }
+
+tr.excluded td { opacity: 0.3; }
+tr.excluded .btn-exclude { opacity: 1; background: var(--danger); border-color: var(--danger); color: #fff; }
+
+.crop-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 2px solid var(--card);
+  display: block;
+}
+
+.die-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.analyze-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+.analyze-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
 
 /* ── Utility ───────────────────────────────────────────────────────────── */
 .hidden { display: none !important; }
